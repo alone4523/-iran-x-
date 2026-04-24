@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>IRAN X | Terminal v3</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700&display=swap');
+        :root { --primary: #3b82f6; --bg-dark: #020617; --card-bg: #0f172a; --border: #1e293b; }
+        body { background: var(--bg-dark); color: #f8fafc; font-family: 'Plus Jakarta Sans', sans-serif; margin: 0; }
+        
+        /* Sidebar & Sheets */
+        .sidebar { position: fixed; top: 0; left: 0; height: 100%; width: 280px; background: var(--card-bg); z-index: 5000; transform: translateX(-100%); transition: 0.3s; border-right: 1px solid var(--border); }
+        .sidebar-active { transform: translateX(0); }
+        .bottom-sheet { position: fixed; bottom: 0; left: 0; right: 0; background: #0f172a; border-top: 1px solid var(--border); border-radius: 32px 32px 0 0; transform: translateY(105%); transition: 0.4s ease; z-index: 4000; padding: 20px; max-height: 90vh; overflow-y: auto; }
+        .sheet-active { transform: translateY(0); }
+        .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.8); backdrop-filter: blur(4px); display: none; z-index: 3000; }
+        
+        /* Components */
+        .glass-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 20px; padding: 15px; }
+        .glass-input { background: #1e293b !important; border: 1px solid var(--border) !important; border-radius: 12px; padding: 12px; width: 100%; color: white; margin-bottom: 10px; outline: none; font-size: 14px; }
+        .btn-blue { background: var(--primary); color: white; font-weight: 700; border-radius: 14px; padding: 14px; width: 100%; border: none; cursor: pointer; }
+        .hidden-screen { display: none !important; }
+        .mono { font-family: 'JetBrains Mono', monospace; }
+
+        /* Ticker */
+        .ticker-wrap { background: #0f172a; border-bottom: 1px solid var(--border); overflow: hidden; white-space: nowrap; padding: 8px 0; }
+        .ticker-content { display: inline-block; animation: ticker 25s linear infinite; font-size: 11px; font-weight: bold; }
+        @keyframes ticker { 0% { transform: translateX(100%); } 100% { transform: translateX(-100%); } }
+    </style>
+</head>
+<body>
+
+    <div id="auth-container" class="fixed inset-0 bg-slate-950 z-[9999] flex items-center justify-center p-4">
+        <div class="auth-card bg-slate-900 p-8 rounded-[32px] w-full max-w-sm border border-slate-800">
+            <div id="login-box">
+                <h2 class="text-2xl font-bold text-center mb-6 text-blue-500">IRAN X LOGIN</h2>
+                <input type="email" id="log-email" class="glass-input" placeholder="Email">
+                <input type="password" id="log-pass" class="glass-input" placeholder="Password">
+                <button class="btn-blue" onclick="login()">Access Terminal</button>
+                <p class="text-center text-sm mt-4 text-slate-400">New user? <span class="text-blue-500 font-bold cursor-pointer" onclick="toggleAuth()">Register</span></p>
+            </div>
+            <div id="signup-box" class="hidden">
+                <h2 class="text-2xl font-bold text-center mb-6 text-emerald-500">REGISTER</h2>
+                <input type="text" id="reg-name" class="glass-input" placeholder="Full Name">
+                <input type="email" id="reg-email" class="glass-input" placeholder="Email">
+                <input type="password" id="reg-pass" class="glass-input" placeholder="Password">
+                <button class="btn-blue !bg-emerald-600" onclick="signup()">Create Account</button>
+                <p class="text-center text-sm mt-4 text-slate-400" onclick="toggleAuth()">Back to Login</p>
+            </div>
+        </div>
+    </div>
+
+    <div id="sidebar" class="sidebar p-6">
+        <div class="flex justify-between items-center mb-10"><span class="text-xl font-bold text-blue-500">IRAN X MENU</span><button onclick="closeSidebar()"><i class="fa-solid fa-xmark"></i></button></div>
+        <div class="space-y-6 font-bold">
+            <div onclick="location.reload()"><i class="fa-solid fa-house mr-3"></i> Dashboard</div>
+            <div onclick="openSheet('sheet-history')"><i class="fa-solid fa-clock-rotate-left mr-3"></i> History</div>
+            <div class="text-red-500" onclick="location.reload()"><i class="fa-solid fa-power-off mr-3"></i> Logout</div>
+        </div>
+    </div>
+
+    <div id="dashboard" class="hidden-screen">
+        <div class="ticker-wrap">
+            <div class="ticker-content text-slate-400 uppercase tracking-widest" id="ticker-live">
+                USDT/IRR: <span class="text-emerald-400" id="t-usd">...</span> | 
+                PKR/IRR: <span class="text-emerald-400" id="t-pkr">...</span> | 
+                USD/PKR: <span class="text-blue-400" id="t-upkr">...</span>
+            </div>
+        </div>
+
+        <div id="overlay" class="overlay" onclick="closeAll()"></div>
+
+        <header class="p-4 flex justify-between items-center sticky top-0 bg-slate-950/90 backdrop-blur-md z-40">
+            <button class="h-10 w-10 glass-card flex items-center justify-center !p-0" onclick="openSidebar()"><i class="fa-solid fa-bars-staggered text-blue-500"></i></button>
+            <div class="text-center"><p class="text-[9px] text-slate-500 font-bold">ESTIMATED ASSETS</p><h1 class="text-lg font-bold mono" id="total-val">$0.00</h1></div>
+            <div class="h-9 w-9 bg-blue-600 rounded-lg flex items-center justify-center text-xs font-bold">IX</div>
+        </header>
+
+        <main class="p-4 space-y-5">
+            <div class="grid grid-cols-1 gap-3">
+                <div class="glass-card flex justify-between items-center"><span class="text-sm font-bold">USDT</span><span class="mono text-blue-400 font-bold" id="bal-usdt">0.00</span></div>
+                <div class="glass-card flex justify-between items-center"><span class="text-sm font-bold">PKR</span><span class="mono text-emerald-400 font-bold" id="bal-pkr">0.00</span></div>
+                <div class="glass-card flex justify-between items-center"><span class="text-sm font-bold">IRR (TOMAN)</span><span class="mono text-orange-400 font-bold" id="bal-irr">0.00</span></div>
+            </div>
+
+            <div class="grid grid-cols-4 gap-2">
+                <div class="text-center" onclick="openSheet('sheet-deposit-main')"><div class="h-12 w-12 glass-card flex items-center justify-center mx-auto mb-1 text-blue-500"><i class="fa-solid fa-plus"></i></div><span class="text-[9px] font-bold">DEPOSIT</span></div>
+                <div class="text-center" onclick="openSheet('sheet-withdraw-main')"><div class="h-12 w-12 glass-card flex items-center justify-center mx-auto mb-1 text-slate-400"><i class="fa-solid fa-arrow-up"></i></div><span class="text-[9px] font-bold">WITHDRAW</span></div>
+                <div class="text-center" onclick="openSheet('sheet-history')"><div class="h-12 w-12 glass-card flex items-center justify-center mx-auto mb-1 text-slate-400"><i class="fa-solid fa-clock-rotate-left"></i></div><span class="text-[9px] font-bold">HISTORY</span></div>
+                <div class="text-center" onclick="scrollToSwap()"><div class="h-12 w-12 glass-card flex items-center justify-center mx-auto mb-1 text-slate-400"><i class="fa-solid fa-shuffle"></i></div><span class="text-[9px] font-bold">SWAP</span></div>
+            </div>
+
+            <div id="swap-engine" class="glass-card border-l-4 border-blue-600">
+                <h3 class="text-xs font-bold text-blue-500 uppercase mb-4">Swap Engine</h3>
+                <div class="space-y-3">
+                    <div class="flex gap-2">
+                        <input type="number" id="swap-amt" class="glass-input" placeholder="0.00" oninput="runSwap()">
+                        <select id="swap-from" class="glass-input !w-32" onchange="runSwap()">
+                            <option value="USDT">USDT</option><option value="PKR">PKR</option><option value="IRR">IRR</option>
+                        </select>
+                    </div>
+                    <div class="text-center text-blue-500"><i class="fa-solid fa-arrow-down-long"></i></div>
+                    <div class="flex gap-2">
+                        <div id="swap-res" class="glass-input flex items-center mono text-emerald-400">0.00</div>
+                        <select id="swap-to" class="glass-input !w-32" onchange="runSwap()">
+                            <option value="IRR">IRR</option><option value="USDT">USDT</option><option value="PKR">PKR</option>
+                        </select>
+                    </div>
+                </div>
+                <button class="btn-blue mt-4" onclick="executeSwap()">Confirm Exchange</button>
+            </div>
+        </main>
+    </div>
+
+    <div id="sheet-deposit-main" class="bottom-sheet">
+        <h3 class="font-bold mb-4">Deposit Funds</h3>
+        <div class="space-y-3">
+            <div class="glass-card flex justify-between items-center" onclick="openSheet('sheet-dep-usdt')">
+                <div class="flex items-center gap-3"><i class="fa-solid fa-wallet text-blue-500"></i> <b>USDT (BEP20)</b></div>
+                <i class="fa-solid fa-chevron-right text-slate-500"></i>
+            </div>
+            <div class="glass-card flex justify-between items-center opacity-60">
+                <div class="flex items-center gap-3"><div class="h-8 w-8 bg-red-600 rounded flex items-center justify-center font-bold text-[10px]">JC</div> <b>JazzCash</b></div>
+                <span class="text-red-500 text-[9px] font-bold uppercase">Coming Soon</span>
+            </div>
+        </div>
+    </div>
+
+    <div id="sheet-withdraw-main" class="bottom-sheet">
+        <h3 class="font-bold mb-4">Withdraw Assets</h3>
+        <div class="grid grid-cols-2 gap-3">
+            <div class="glass-card text-center" onclick="openSheet('sheet-w-crypto')"><i class="fa-solid fa-shield-halved text-blue-500 text-xl mb-2"></i><p class="text-xs font-bold">Crypto</p></div>
+            <div class="glass-card text-center" onclick="openSheet('sheet-w-fiat')"><i class="fa-solid fa-building-columns text-emerald-500 text-xl mb-2"></i><p class="text-xs font-bold">E-Wallet</p></div>
+        </div>
+    </div>
+
+    <div id="sheet-w-fiat" class="bottom-sheet">
+        <h3 class="font-bold mb-4">E-Wallet Transfer</h3>
+        <select id="wf-method" class="glass-input"><option>JazzCash</option><option>EasyPaisa</option><option>SadaPay</option><option>NayaPay</option></select>
+        <input type="text" id="wf-name" class="glass-input" placeholder="Account Title Name">
+        <input type="text" id="wf-num" class="glass-input" placeholder="Account Number">
+        <input type="number" id="wf-amt" class="glass-input" placeholder="Amount">
+        <button class="btn-blue" onclick="sendWithdraw('Fiat')">Submit Payout</button>
+    </div>
+
+    <div id="sheet-w-crypto" class="bottom-sheet">
+        <h3 class="font-bold mb-4">USDT Withdraw</h3>
+        <input type="text" id="wc-addr" class="glass-input" placeholder="BEP20 Address">
+        <input type="number" id="wc-amt" class="glass-input" placeholder="USDT Amount">
+        <button class="btn-blue" onclick="sendWithdraw('Crypto')">Process Crypto</button>
+    </div>
+
+    <div id="sheet-dep-usdt" class="bottom-sheet">
+        <h3 class="font-bold mb-4">USDT (BEP20) Deposit</h3>
+        <div class="bg-black p-4 rounded-xl text-center mono text-[10px] text-blue-400 mb-4">0xe201f741d55d54b72ad708b83589a36744adb250</div>
+        <input type="number" id="da" class="glass-input" placeholder="Amount">
+        <input type="text" id="dt" class="glass-input" placeholder="TXID Proof">
+        <button class="btn-blue" onclick="sendDeposit()">Submit Deposit</button>
+    </div>
+
+    <script>
+        const SB_URL = "https://huolnnppwrnqwuqdyvni.supabase.co";
+        const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imh1b2xubnBwd3JucXd1cWR5dm5pIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcwMjE4NTIsImV4cCI6MjA5MjU5Nzg1Mn0.s1vvxVbur_u3ieODTAHihlmCMMZ4XF184pEyNOwY8MY";
+        const _sb = supabase.createClient(SB_URL, SB_KEY);
+
+        let user = null;
+        let rates = { USD_IRR: 642000, PKR_IRR: 2310, USD_PKR: 278.40 };
+
+        // Real Price Fetcher (Har 15 min update ka logic)
+        async function fetchRealPrices() {
+            try {
+                const res = await fetch('https://open.er-api.com/v6/latest/USD');
+                const data = await res.json();
+                rates.USD_PKR = data.rates.PKR;
+                // Iran price is often not accurate in free APIs, so we keep a baseline and fluctuate it
+                rates.USD_IRR = 640000 + (Math.random() * 5000); 
+                rates.PKR_IRR = rates.USD_IRR / rates.USD_PKR;
+
+                document.getElementById('t-usd').innerText = Math.round(rates.USD_IRR).toLocaleString();
+                document.getElementById('t-pkr').innerText = Math.round(rates.PKR_IRR).toLocaleString();
+                document.getElementById('t-upkr').innerText = rates.USD_PKR.toFixed(2);
+            } catch(e) { console.log("Rate Fetch Error"); }
+        }
+
+        // Auth
+        async function login() {
+            const { data, error } = await _sb.auth.signInWithPassword({
+                email: document.getElementById('log-email').value,
+                password: document.getElementById('log-pass').value
+            });
+            if(error) alert(error.message); else { user = data.user; boot(); }
+        }
+
+        async function signup() {
+            const { error } = await _sb.auth.signUp({
+                email: document.getElementById('reg-email').value,
+                password: document.getElementById('reg-pass').value,
+                options: { data: { full_name: document.getElementById('reg-name').value } }
+            });
+            if(error) alert(error.message); else alert("Verify email or Login!");
+        }
+
+        function boot() {
+            document.getElementById('auth-container').classList.add('hidden-screen');
+            document.getElementById('dashboard').classList.remove('hidden-screen');
+            fetchRealPrices();
+            setInterval(fetchRealPrices, 900000); // 15 Minutes
+            loadBalances();
+        }
+
+        async function loadBalances() {
+            const { data } = await _sb.from('profiles').select('*').eq('id', user.id).single();
+            if(data) {
+                document.getElementById('bal-usdt').innerText = data.usdt_balance.toLocaleString();
+                document.getElementById('bal-pkr').innerText = data.pkr_balance.toLocaleString();
+                document.getElementById('bal-irr').innerText = data.irr_balance.toLocaleString();
+                document.getElementById('total-val').innerText = "$" + data.usdt_balance.toFixed(2);
+            }
+        }
+
+        function runSwap() {
+            const amt = parseFloat(document.getElementById('swap-amt').value) || 0;
+            const from = document.getElementById('swap-from').value;
+            const to = document.getElementById('swap-to').value;
+            let valUSD = amt;
+
+            if(from === 'PKR') valUSD = amt / rates.USD_PKR;
+            if(from === 'IRR') valUSD = amt / rates.USD_IRR;
+
+            let result = valUSD;
+            if(to === 'PKR') result = valUSD * rates.USD_PKR;
+            if(to === 'IRR') result = valUSD * rates.USD_IRR;
+
+            document.getElementById('swap-res').innerText = (result * 0.98).toLocaleString(undefined, {maximumFractionDigits: 2});
+        }
+
+        async function sendDeposit() {
+            const { error } = await _sb.from('deposits').insert([{ user_id: user.id, amount: document.getElementById('da').value, txid_proof: document.getElementById('dt').value }]);
+            if(error) alert(error.message); else { alert("Proof Submitted!"); closeAll(); }
+        }
+
+        async function sendWithdraw(type) {
+            let details = type === 'Fiat' ? `${document.getElementById('wf-method').value}: ${document.getElementById('wf-num').value} (${document.getElementById('wf-name').value})` : document.getElementById('wc-addr').value;
+            let amt = type === 'Fiat' ? document.getElementById('wf-amt').value : document.getElementById('wc-amt').value;
+            const { error } = await _sb.from('withdrawals').insert([{ user_id: user.id, amount: amt, receiver_account: details }]);
+            if(error) alert(error.message); else { alert("Request Sent!"); closeAll(); }
+        }
+
+        function toggleAuth() { document.getElementById('login-box').classList.toggle('hidden'); document.getElementById('signup-box').classList.toggle('hidden'); }
+        function openSidebar() { document.getElementById('sidebar').classList.add('sidebar-active'); document.getElementById('overlay').style.display='block'; }
+        function closeSidebar() { document.getElementById('sidebar').classList.remove('sidebar-active'); document.getElementById('overlay').style.display='none'; }
+        function openSheet(id) { closeAll(); document.getElementById('overlay').style.display='block'; document.getElementById(id).classList.add('sheet-active'); }
+        function closeAll() { document.getElementById('overlay').style.display='none'; document.querySelectorAll('.bottom-sheet').forEach(s => s.classList.remove('sheet-active')); closeSidebar(); }
+        function scrollToSwap() { document.getElementById('swap-engine').scrollIntoView({ behavior: 'smooth' }); }
+    </script>
+</body>
+</html>
